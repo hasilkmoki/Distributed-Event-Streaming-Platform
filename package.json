@@ -1,0 +1,16 @@
+{
+  "name": "streamforge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Distributed Event Streaming Platform",
+  "scripts": {
+    "build": "pnpm --filter @streamforge/api... build",
+    "dev": "pnpm --filter @streamforge/api dev",
+    "migrate": "pnpm --filter @streamforge/database migrate",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
