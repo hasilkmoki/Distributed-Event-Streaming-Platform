@@ -1,5 +1,6 @@
 import type { CommittedOffset } from '@streamforge/core';
 import type pg from 'pg';
+import { getClient } from '../client/db-client.js';
 import type {
   CommitOffsetHistoryInput,
   ConsumerOffsetPosition,
@@ -32,10 +33,6 @@ interface OffsetWithLagRow {
   consumer_lag: string;
   committed_at: Date | null;
   committed_by_member_id: string | null;
-}
-
-function getClient(pool: pg.Pool, client?: unknown): pg.Pool | pg.PoolClient {
-  return (client as pg.PoolClient | undefined) ?? pool;
 }
 
 function mapOffsetRow(row: CommittedOffsetRow): CommittedOffset {

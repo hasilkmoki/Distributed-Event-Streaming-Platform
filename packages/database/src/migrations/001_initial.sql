@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id BIGSERIAL PRIMARY KEY,
   topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
   partition_id UUID NOT NULL REFERENCES partitions(id) ON DELETE RESTRICT,
-  offset BIGINT NOT NULL,
+  "offset" BIGINT NOT NULL,
   message_key TEXT,
   payload JSONB NOT NULL,
   headers JSONB NOT NULL DEFAULT '{}',
@@ -60,10 +60,10 @@ CREATE TABLE IF NOT EXISTS messages (
   ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   size_bytes INTEGER NOT NULL,
   checksum TEXT,
-  CONSTRAINT uq_messages_partition_offset UNIQUE (partition_id, offset),
-  CONSTRAINT chk_messages_offset CHECK (offset >= 0)
+  CONSTRAINT uq_messages_partition_offset UNIQUE (partition_id, "offset"),
+  CONSTRAINT chk_messages_offset CHECK ("offset" >= 0)
 );
 
-CREATE INDEX IF NOT EXISTS idx_messages_fetch ON messages (partition_id, offset);
+CREATE INDEX IF NOT EXISTS idx_messages_fetch ON messages (partition_id, "offset");
 CREATE INDEX IF NOT EXISTS idx_messages_topic_ingested ON messages (topic_id, ingested_at);
 CREATE INDEX IF NOT EXISTS idx_topics_active ON topics (is_active) WHERE is_active = TRUE;

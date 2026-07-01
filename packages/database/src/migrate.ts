@@ -1,17 +1,27 @@
+import { loadEnvFile } from '@streamforge/config';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import { createPgPool } from './client/pg-pool.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 async function migrate(): Promise<void> {
+  const envPath = loadEnvFile();
+  if (envPath) {
+    console.log(`Loaded environment from ${envPath}`);
+  }
+
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is required');
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl });
+  const pool = createPgPool({
+    connectionString: databaseUrl,
+    max: 2,
+    applicationName: 'streamforge-migrate',
+  });
   const client = await pool.connect();
 
   try {

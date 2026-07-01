@@ -23,6 +23,7 @@ COPY . .
 RUN pnpm build
 
 FROM node:20-alpine AS runner
+RUN apk add --no-cache wget
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /app
 ENV NODE_ENV=production

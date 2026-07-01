@@ -13,7 +13,7 @@ import type {
   PartitionRepository,
   TopicRepository,
 } from '@streamforge/database';
-import type { AssignmentCacheRepository, SessionCacheRepository } from '@streamforge/redis';
+import type { AssignmentCacheRepository, CacheService, SessionCacheRepository } from '@streamforge/redis';
 import { PartitionAssignmentService } from './partition-assignment.service.js';
 
 export interface CreateConsumerGroupInput {
@@ -109,6 +109,7 @@ export class ConsumerGroupService {
     private readonly partitionAssignmentService: PartitionAssignmentService,
     private readonly sessionCache: SessionCacheRepository,
     private readonly assignmentCache: AssignmentCacheRepository,
+    private readonly cacheService: CacheService,
     private readonly logger: Logger,
   ) {}
 
@@ -128,6 +129,8 @@ export class ConsumerGroupService {
       maxPollIntervalMs: input.maxPollIntervalMs,
       assignmentStrategy: input.assignmentStrategy ?? 'round_robin',
     });
+
+    await this.cacheService.setConsumerGroup(group);
 
     this.logger.info({ groupId: group.groupId }, 'Consumer group created');
 
@@ -330,11 +333,13 @@ export class ConsumerGroupService {
   }
 
   private async requireGroup(groupId: string): Promise<ConsumerGroup> {
-    const group = await this.consumerGroupRepository.findGroupByGroupId(groupId);
-    if (!group || !group.isActive) {
-      throw new NotFoundError(ErrorCode.GROUP_NOT_FOUND, `Consumer group '${groupId}' not found`);
-    }
-    return group;
+    return this.cacheService.getOrSetConsumerGroup(groupId, async () => {
+      const group = await this.consumerGroupRepository.findGroupByGroupId(groupId);
+      if (!group || !group.isActive) {
+        throw new NotFoundError(ErrorCode.GROUP_NOT_FOUND, `Consumer group '${groupId}' not found`);
+      }
+      return group;
+    });
   }
 
   private async requireMember(groupId: string, memberId: string) {

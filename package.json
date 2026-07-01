@@ -4,13 +4,22 @@
   "version": "1.0.0",
   "description": "Distributed Event Streaming Platform",
   "scripts": {
-    "build": "pnpm --filter @streamforge/api... build",
-    "dev": "pnpm --filter @streamforge/api dev",
+    "build": "pnpm -r run build",
+    "dev": "pnpm --filter @streamforge/database build && pnpm --filter @streamforge/api dev",
+    "dev:dashboard": "pnpm --filter @streamforge/dashboard dev",
     "migrate": "pnpm --filter @streamforge/database migrate",
     "lint": "pnpm -r run lint",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck",
+    "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
+    "benchmark:publish": "tsx scripts/benchmark-publish.ts",
+    "benchmark:consume": "tsx scripts/benchmark-consume.ts"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
   }
 }

@@ -56,3 +56,5 @@ export type {
   ReprocessDlqResult,
   DeleteDlqResult,
 } from './dlq/dlq.service.js';
+export { MonitoringService } from './monitoring/monitoring.service.js';
+export type { SystemStatusResult } from './monitoring/monitoring.service.js';

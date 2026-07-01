@@ -11,6 +11,7 @@
     "migrate": "tsx src/migrate.ts"
   },
   "dependencies": {
+    "@streamforge/config": "workspace:*",
     "@streamforge/core": "workspace:*",
     "@streamforge/logging": "workspace:*",
     "pg": "^8.13.1"

@@ -503,3 +503,77 @@ export interface DeleteDlqResponseDTO {
   status: 'deleted';
   deleted_at: string;
 }
+
+export interface PlatformMetricsResponseDTO {
+  throughput: {
+    messages_per_second: number;
+    messages_published_total: number;
+    messages_consumed_total: number;
+  };
+  latency: {
+    publish_ms: { avg: number; p99: number; count: number };
+    consume_ms: { avg: number; p99: number; count: number };
+    api_response_ms: { avg: number; p99: number; count: number };
+  };
+  entities: {
+    active_topics: number;
+    active_consumer_groups: number;
+    active_consumers: number;
+  };
+  queues: {
+    retry_pending: number;
+    dlq_pending: number;
+  };
+  lag: {
+    total_lag: string;
+    partitions_lagging: number;
+  };
+  cache: {
+    hit_rate: number;
+    hits: number;
+    misses: number;
+  };
+  uptime_seconds: number;
+  updated_at: string;
+}
+
+export interface SystemStatusResponseDTO {
+  status: 'operational' | 'degraded' | 'down';
+  uptime_seconds: number;
+  started_at: string;
+  postgres: { healthy: boolean; latency_ms: number };
+  redis: { healthy: boolean; latency_ms: number };
+  services: { api: 'up' | 'down'; websocket: 'up' | 'down' };
+  counts: {
+    active_topics: number;
+    active_consumer_groups: number;
+    active_consumers: number;
+    retry_pending: number;
+    dlq_pending: number;
+  };
+  lag: { total_lag: string; partitions_lagging: number };
+  timestamp: string;
+}
+
+export interface TopicMetricsResponseDTO {
+  topics: Array<{
+    topic_id: string;
+    topic_name: string;
+    partition_count: number;
+    message_count: string;
+    log_end_offset: string;
+    consumer_lag: string;
+  }>;
+}
+
+export interface ConsumerMetricsResponseDTO {
+  groups: Array<{
+    group_id: string;
+    group_slug: string;
+    active_members: number;
+    total_members: number;
+    assigned_partitions: number;
+    total_lag: string;
+    partitions_lagging: number;
+  }>;
+}

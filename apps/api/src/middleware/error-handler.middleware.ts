@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AppError, ErrorCode } from '@streamforge/core';
+import { DatabaseError } from '@streamforge/database';
 import type { ErrorEnvelope } from '@streamforge/dto';
 import { ZodError } from 'zod';
 
@@ -23,6 +24,20 @@ export function errorHandlerMiddleware(
       },
     };
     res.status(error.httpStatus).json(body);
+    return;
+  }
+
+  if (error instanceof DatabaseError) {
+    const body: ErrorEnvelope = {
+      error: {
+        code: error.code,
+        message: error.message,
+        details: [],
+        request_id: requestId,
+        timestamp,
+      },
+    };
+    res.status(error.code === ErrorCode.BROKER_UNAVAILABLE ? 503 : 500).json(body);
     return;
   }
 

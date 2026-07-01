@@ -9,6 +9,7 @@ import {
 import type { Logger } from '@streamforge/logging';
 import type { CreateTopicInput, ListTopicsOptions, TopicRepository } from '@streamforge/database';
 import type { PartitionRepository } from '@streamforge/database';
+import type { CacheService } from '@streamforge/redis';
 
 export interface CreateTopicServiceInput {
   name: string;
@@ -32,6 +33,7 @@ export class TopicService {
   constructor(
     private readonly topicRepository: TopicRepository,
     private readonly partitionRepository: PartitionRepository,
+    private readonly cacheService: CacheService,
     private readonly logger: Logger,
   ) {}
 
@@ -55,6 +57,7 @@ export class TopicService {
     };
 
     const result = await this.topicRepository.create(repoInput);
+    await this.cacheService.setTopicByName(result.topic);
 
     this.logger.info(
       {
@@ -73,14 +76,18 @@ export class TopicService {
   }
 
   async getTopicByName(name: string): Promise<Topic> {
-    const topic = await this.topicRepository.findByName(name);
-    if (!topic || !topic.isActive) {
-      throw new NotFoundError(ErrorCode.TOPIC_NOT_FOUND, `Topic '${name}' not found`);
-    }
-    return topic;
+    return this.cacheService.getOrSetTopicByName(name, async () => {
+      const topic = await this.topicRepository.findByName(name);
+      if (!topic || !topic.isActive) {
+        throw new NotFoundError(ErrorCode.TOPIC_NOT_FOUND, `Topic '${name}' not found`);
+      }
+      return topic;
+    });
   }
 
   async getPartitionsForTopic(topicId: string): Promise<Partition[]> {
-    return this.partitionRepository.findByTopicId(topicId);
+    return this.cacheService.getOrSetPartitionsByTopic(topicId, () =>
+      this.partitionRepository.findByTopicId(topicId),
+    );
   }
 }

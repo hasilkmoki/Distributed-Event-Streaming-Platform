@@ -9,11 +9,11 @@ import {
 import type { Logger } from '@streamforge/logging';
 import type {
   DbClient,
-  MessageRepository,
+  MessagePersistenceRepository,
   PartitionRepository,
   TransactionManager,
 } from '@streamforge/database';
-import type { MetricsPubSubRepository } from '@streamforge/redis';
+import type { MetricsPubSubRepository, PubSubService, MetricsService } from '@streamforge/redis';
 import { TopicService } from '../topics/topic.service.js';
 import {
   PartitionRouterService,
@@ -54,16 +54,19 @@ export interface BatchPublishItemResult {
 
 export class ProducerService {
   constructor(
-    private readonly messageRepository: MessageRepository,
+    private readonly messagePersistenceRepository: MessagePersistenceRepository,
     private readonly partitionRepository: PartitionRepository,
     private readonly transactionManager: TransactionManager,
     private readonly partitionRouter: PartitionRouterService,
     private readonly topicService: TopicService,
+    private readonly pubSubService: PubSubService,
     private readonly metricsPubSub: MetricsPubSubRepository,
+    private readonly metricsService: MetricsService,
     private readonly logger: Logger,
   ) {}
 
   async publish(input: PublishInput): Promise<PublishedMessageResult> {
+    const started = Date.now();
     const topic = await this.topicService.getTopicByName(input.topic);
     this.validatePayloadSize(input.payload, topic.maxMessageBytes);
 
@@ -86,7 +89,9 @@ export class ProducerService {
       }),
     );
 
-    await this.emitPublishedEvent(topic, partition, result, input.producerId);
+    await this.emitPublishedEvent(topic, partition, result, input);
+
+    this.metricsService.recordPublishLatency(Date.now() - started);
 
     this.logger.info(
       {
@@ -154,13 +159,21 @@ export class ProducerService {
         }
       });
 
-      for (const result of publishedResults) {
+      for (let index = 0; index < publishedResults.length; index++) {
+        const result = publishedResults[index]!;
+        const message = input.messages[index]!;
         const partition = await this.partitionRepository.findByTopicAndIndex(
           topic.id,
           result.partitionIndex,
         );
         if (partition) {
-          await this.emitPublishedEvent(topic, partition, result);
+          await this.emitPublishedEvent(topic, partition, result, {
+            topic: topic.name,
+            key: message.key,
+            payload: message.payload,
+            headers: message.headers ?? {},
+            correlationId: message.correlationId,
+          });
         }
       }
 
@@ -232,12 +245,7 @@ export class ProducerService {
     const sizeBytes = computePayloadSize(message.payload);
     const checksum = computeChecksum(message.payload);
 
-    const assignedOffset = await this.partitionRepository.lockAndIncrementOffset(
-      partition.id,
-      client,
-    );
-
-    const appendResult = await this.messageRepository.append(
+    const appendResult = await this.messagePersistenceRepository.appendAtomic(
       {
         topicId: topic.id,
         partitionId: partition.id,
@@ -251,7 +259,6 @@ export class ProducerService {
         sizeBytes,
         checksum,
       },
-      assignedOffset,
       client,
     );
 
@@ -271,7 +278,7 @@ export class ProducerService {
     topic: Topic,
     partition: { id: string; partitionIndex: number },
     result: PublishedMessageResult,
-    producerId?: string,
+    input: PublishInput,
   ): Promise<void> {
     const event: MessagePublishedEvent = {
       type: 'MessagePublished',
@@ -282,14 +289,28 @@ export class ProducerService {
       offset: result.offset.toString(),
       messageId: result.messageId.toString(),
       sizeBytes: result.sizeBytes,
-      producerId: producerId ?? null,
+      producerId: input.producerId ?? null,
       ingestedAt: result.ingestedAt.toISOString(),
     };
 
     try {
+      await this.pubSubService.deliverMessage({
+        topic: topic.name,
+        topicId: topic.id,
+        partitionId: partition.id,
+        partitionIndex: partition.partitionIndex,
+        offset: result.offset,
+        messageId: result.messageId,
+        key: input.key ?? null,
+        payload: input.payload,
+        headers: input.headers ?? {},
+        contentType: input.contentType ?? 'application/json',
+        correlationId: input.correlationId ?? null,
+        ingestedAt: result.ingestedAt,
+      });
       await this.metricsPubSub.publishMessagePublished(event);
     } catch (error) {
-      this.logger.warn({ err: error, topic: topic.name }, 'Failed to publish metrics event to Redis');
+      this.logger.warn({ err: error, topic: topic.name }, 'Failed to publish message to Redis');
     }
   }
 }

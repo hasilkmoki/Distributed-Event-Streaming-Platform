@@ -224,11 +224,37 @@ export const REDIS_KEYS = {
   retrySchedule: (groupId: string, partitionId: string, offset: string) =>
     `retry:${groupId}:${partitionId}:${offset}`,
   dlqCount: (groupId: string) => `dlq:count:${groupId}`,
+  topicMetadata: (topicId: string) => `cache:topic:id:${topicId}`,
+  topicMetadataByName: (name: string) => `cache:topic:name:${name}`,
+  consumerGroupMetadata: (groupId: string) => `cache:group:${groupId}`,
+  partitionMetadata: (partitionId: string) => `cache:partition:${partitionId}`,
+  partitionsByTopic: (topicId: string) => `cache:partitions:topic:${topicId}`,
+  systemMetrics: () => 'metrics:system:snapshot',
+  cacheStats: () => 'metrics:cache:stats',
+  messageBuffer: (topic: string, partitionIndex: number) =>
+    `buffer:${topic}:p${partitionIndex}`,
+  activeConsumers: () => 'metrics:consumers:active',
+  publishLatency: () => 'metrics:latency:publish',
+  consumeLatency: () => 'metrics:latency:consume',
+  messagesPerSecond: () => 'metrics:throughput:mps',
+  topicSubscribers: (topic: string) => `pubsub:subscribers:${topic}`,
+  messagesPublishedTotal: () => 'metrics:messages:published:total',
+  messagesConsumedTotal: () => 'metrics:messages:consumed:total',
+  apiResponseTime: () => 'metrics:latency:api',
 } as const;
 
 export const REDIS_CHANNELS = {
   MESSAGE_PUBLISHED: 'metrics:message_published',
   OFFSET_COMMITTED: 'metrics:offset_committed',
+  topicMessage: (topic: string) => `stream:topic:${topic}`,
+} as const;
+
+export const REDIS_CACHE_TTL = {
+  TOPIC_METADATA_SECONDS: 300,
+  CONSUMER_GROUP_METADATA_SECONDS: 120,
+  PARTITION_METADATA_SECONDS: 300,
+  SYSTEM_METRICS_SECONDS: 30,
+  MESSAGE_BUFFER_SECONDS: 3600,
 } as const;
 
 export interface OffsetCommittedEvent {
@@ -251,4 +277,73 @@ export interface MessagePublishedEvent {
   sizeBytes: number;
   producerId: string | null;
   ingestedAt: string;
+}
+
+export interface TopicMessageEvent {
+  type: 'TopicMessage';
+  topic: string;
+  topicId: string;
+  partitionId: string;
+  partitionIndex: number;
+  offset: string;
+  messageId: string;
+  key: string | null;
+  payload: Record<string, unknown>;
+  headers: Record<string, unknown>;
+  contentType: string;
+  correlationId: string | null;
+  ingestedAt: string;
+}
+
+export interface SystemMetricsSnapshot {
+  publishLatencyMs: { avg: number; p99: number; count: number };
+  consumeLatencyMs: { avg: number; p99: number; count: number };
+  apiResponseTimeMs: { avg: number; p99: number; count: number };
+  cacheHitRate: number;
+  cacheHits: number;
+  cacheMisses: number;
+  messagesPerSecond: number;
+  messagesPublishedTotal: number;
+  messagesConsumedTotal: number;
+  activeConsumers: number;
+  updatedAt: string;
+}
+
+export interface PlatformMetricsSnapshot {
+  throughput: {
+    messagesPerSecond: number;
+    messagesPublishedTotal: number;
+    messagesConsumedTotal: number;
+  };
+  latency: {
+    publishMs: { avg: number; p99: number; count: number };
+    consumeMs: { avg: number; p99: number; count: number };
+    apiResponseMs: { avg: number; p99: number; count: number };
+  };
+  entities: {
+    activeTopics: number;
+    activeConsumerGroups: number;
+    activeConsumers: number;
+  };
+  queues: {
+    retryPending: number;
+    dlqPending: number;
+  };
+  lag: {
+    totalLag: string;
+    partitionsLagging: number;
+  };
+  cache: {
+    hitRate: number;
+    hits: number;
+    misses: number;
+  };
+  uptimeSeconds: number;
+  updatedAt: string;
+}
+
+export interface LiveStreamEvent {
+  type: 'MessagePublished' | 'MessageConsumed' | 'OffsetCommitted' | 'MetricsUpdate' | 'HealthUpdate';
+  timestamp: string;
+  payload: Record<string, unknown>;
 }

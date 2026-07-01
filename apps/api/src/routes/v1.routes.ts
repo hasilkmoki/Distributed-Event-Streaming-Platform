@@ -26,6 +26,8 @@ import type { ConsumerGroupController } from '../controllers/consumer-group.cont
 import type { DlqController } from '../controllers/dlq.controller.js';
 import type { OffsetController } from '../controllers/offset.controller.js';
 import type { RetryController } from '../controllers/retry.controller.js';
+import type { MonitoringController } from '../controllers/monitoring.controller.js';
+import { asyncHandler } from '../middleware/async-handler.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 
 export function createRoutes(
@@ -36,76 +38,79 @@ export function createRoutes(
   offsetController: OffsetController,
   retryController: RetryController,
   dlqController: DlqController,
+  monitoringController: MonitoringController,
 ): Router {
   const router = Router();
 
-  router.post('/topics', validateRequest(createTopicSchema, 'body'), topicController.createTopic);
-  router.get('/topics', validateRequest(listTopicsQuerySchema, 'query'), topicController.listTopics);
+  router.post('/topics', validateRequest(createTopicSchema, 'body'), asyncHandler(topicController.createTopic));
+  router.get('/topics', validateRequest(listTopicsQuerySchema, 'query'), asyncHandler(topicController.listTopics));
+  router.get('/topics/metrics', asyncHandler(monitoringController.getTopicMetrics));
 
-  router.post('/publish', validateRequest(publishMessageSchema, 'body'), producerController.publishMessage);
+  router.post('/publish', validateRequest(publishMessageSchema, 'body'), asyncHandler(producerController.publishMessage));
   router.post(
     '/publish/batch',
     validateRequest(batchPublishMessageSchema, 'body'),
-    producerController.batchPublishMessages,
+    asyncHandler(producerController.batchPublishMessages),
   );
 
-  router.post('/groups', validateRequest(createConsumerGroupSchema, 'body'), consumerGroupController.createGroup);
-  router.post('/groups/join', validateRequest(joinGroupSchema, 'body'), consumerGroupController.joinGroup);
-  router.post('/groups/leave', validateRequest(leaveGroupSchema, 'body'), consumerGroupController.leaveGroup);
-  router.get('/groups/:id/status', consumerGroupController.getGroupStatus);
+  router.post('/groups', validateRequest(createConsumerGroupSchema, 'body'), asyncHandler(consumerGroupController.createGroup));
+  router.post('/groups/join', validateRequest(joinGroupSchema, 'body'), asyncHandler(consumerGroupController.joinGroup));
+  router.post('/groups/leave', validateRequest(leaveGroupSchema, 'body'), asyncHandler(consumerGroupController.leaveGroup));
+  router.get('/groups/:id/status', asyncHandler(consumerGroupController.getGroupStatus));
 
   router.post(
     '/consumers/register',
     validateRequest(registerConsumerSchema, 'body'),
-    consumerController.registerConsumer,
+    asyncHandler(consumerController.registerConsumer),
   );
+  router.get('/consumers/metrics', asyncHandler(monitoringController.getConsumerMetrics));
   router.post(
     '/consumers/subscribe',
     validateRequest(subscribeConsumerSchema, 'body'),
-    consumerController.subscribeConsumer,
+    asyncHandler(consumerController.subscribeConsumer),
   );
   router.get(
     '/consume',
     validateRequest(consumeMessageQuerySchema, 'query'),
-    consumerController.consumeMessages,
+    asyncHandler(consumerController.consumeMessages),
   );
-  router.post('/ack', validateRequest(acknowledgeMessageSchema, 'body'), consumerController.acknowledgeMessages);
+  router.post('/ack', validateRequest(acknowledgeMessageSchema, 'body'), asyncHandler(consumerController.acknowledgeMessages));
 
   router.post(
     '/offsets/commit',
     validateRequest(commitOffsetSchema, 'body'),
-    offsetController.commitOffsets,
+    asyncHandler(offsetController.commitOffsets),
   );
   router.post(
     '/offsets/reset',
     validateRequest(resetOffsetSchema, 'body'),
-    offsetController.resetOffsets,
+    asyncHandler(offsetController.resetOffsets),
   );
   router.get(
     '/offsets/:consumerId',
     validateRequest(consumerOffsetsQuerySchema, 'query'),
-    offsetController.getConsumerOffsets,
+    asyncHandler(offsetController.getConsumerOffsets),
   );
   router.get(
     '/offsets/:consumerId/recovery',
     validateRequest(consumerOffsetsQuerySchema, 'query'),
-    offsetController.getRecoveryPositions,
+    asyncHandler(offsetController.getRecoveryPositions),
   );
 
-  router.post('/retry', validateRequest(retryMessageSchema, 'body'), retryController.scheduleRetry);
+  router.post('/retry', validateRequest(retryMessageSchema, 'body'), asyncHandler(retryController.scheduleRetry));
   router.get(
     '/retry/status',
     validateRequest(retryStatusQuerySchema, 'query'),
-    retryController.getRetryStatus,
+    asyncHandler(retryController.getRetryStatus),
   );
 
-  router.get('/dlq', validateRequest(listDlqQuerySchema, 'query'), dlqController.listDlqMessages);
+  router.get('/dlq', validateRequest(listDlqQuerySchema, 'query'), asyncHandler(dlqController.listDlqMessages));
   router.post(
     '/dlq/reprocess',
     validateRequest(reprocessDlqMessageSchema, 'body'),
-    dlqController.reprocessMessage,
+    asyncHandler(dlqController.reprocessMessage),
   );
-  router.delete('/dlq/:id', dlqController.deleteMessage);
+  router.delete('/dlq/:id', asyncHandler(dlqController.deleteMessage));
 
   return router;
 }

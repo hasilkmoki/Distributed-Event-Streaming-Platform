@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-surface-border bg-surface-raised/80 p-5 shadow-lg shadow-black/20 backdrop-blur;
+  }
+
+  .table-shell {
+    @apply overflow-hidden rounded-xl border border-surface-border bg-surface-raised/60;
+  }
+
+  .table-shell table {
+    @apply w-full text-left text-sm;
+  }
+
+  .table-shell thead {
+    @apply border-b border-surface-border bg-slate-900/60 text-xs uppercase tracking-wide text-slate-400;
+  }
+
+  .table-shell th,
+  .table-shell td {
+    @apply px-4 py-3;
+  }
+
+  .table-shell tbody tr {
+    @apply border-b border-surface-border/60 transition hover:bg-slate-800/40;
+  }
+}

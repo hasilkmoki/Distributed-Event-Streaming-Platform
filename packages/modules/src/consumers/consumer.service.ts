@@ -15,8 +15,11 @@ import type {
 } from '@streamforge/database';
 import type {
   AssignmentCacheRepository,
+  MetricsService,
+  PubSubService,
   SessionCacheRepository,
 } from '@streamforge/redis';
+import type { TopicMessageEvent } from '@streamforge/core';
 import { PartitionAssignmentService } from '../consumer-groups/partition-assignment.service.js';
 import { AcknowledgementService } from '../offsets/acknowledgement.service.js';
 import { OffsetService } from '../offsets/offset.service.js';
@@ -119,6 +122,8 @@ export class ConsumerService {
     private readonly offsetService: OffsetService,
     private readonly sessionCache: SessionCacheRepository,
     private readonly assignmentCache: AssignmentCacheRepository,
+    private readonly pubSubService: PubSubService,
+    private readonly metricsService: MetricsService,
     private readonly logger: Logger,
   ) {}
 
@@ -203,6 +208,12 @@ export class ConsumerService {
 
     await this.cacheAssignments(input.groupId, updatedMember, rebalance.generationId, assignments);
 
+    for (const topicName of topicNames) {
+      await this.pubSubService.registerTopicSubscriber(topicName, input.memberId);
+    }
+
+    await this.metricsService.incrementActiveConsumers(1);
+
     const assignmentWithOffsets = await this.buildAssignmentWithOffsets(
       group.groupId,
       assignments,
@@ -230,6 +241,7 @@ export class ConsumerService {
   }
 
   async consumeMessages(input: ConsumeMessagesInput): Promise<ConsumeMessagesResult> {
+    const started = Date.now();
     const { group, member } = await this.resolveMember(input.groupId, input.memberId);
 
     if (member.status !== 'active') {
@@ -289,6 +301,47 @@ export class ConsumerService {
         continue;
       }
 
+      const seenOffsets = new Set<string>();
+
+      const buffered = await this.pubSubService.popDeliveryBuffer(
+        assignment.topicName,
+        assignment.partitionIndex,
+        remainingRecords,
+      );
+
+      for (const event of buffered) {
+        const offset = BigInt(event.offset);
+        if (offset < fromOffset || seenOffsets.has(event.offset)) {
+          continue;
+        }
+
+        const consumed = this.mapTopicMessageEvent(event);
+        const payloadSize = Buffer.byteLength(JSON.stringify(consumed.payload), 'utf8');
+        if (records.length > 0 && payloadSize > remainingBytes) {
+          break;
+        }
+
+        records.push(consumed);
+        seenOffsets.add(event.offset);
+        remainingRecords--;
+        remainingBytes -= payloadSize;
+
+        if (remainingRecords <= 0 || remainingBytes <= 0) {
+          break;
+        }
+      }
+
+      if (remainingRecords <= 0 || remainingBytes <= 0) {
+        const lastBufferedOffset =
+          records.length > 0 ? records[records.length - 1]!.offset + 1n : fromOffset;
+        nextOffsets.push({
+          topic: assignment.topicName,
+          partitionIndex: assignment.partitionIndex,
+          nextOffset: lastBufferedOffset,
+        });
+        continue;
+      }
+
       const batch = await this.messageReadRepository.fetchRange({
         partitionId: partition.id,
         fromOffset,
@@ -297,6 +350,9 @@ export class ConsumerService {
       });
 
       for (const row of batch) {
+        if (seenOffsets.has(row.offset.toString())) {
+          continue;
+        }
         records.push({
           topic: assignment.topicName,
           partitionId: row.partitionId,
@@ -313,13 +369,24 @@ export class ConsumerService {
         remainingBytes -= Buffer.byteLength(JSON.stringify(row.payload), 'utf8');
       }
 
-      const lastOffset = batch.length > 0 ? batch[batch.length - 1]!.offset + 1n : fromOffset;
+      const partitionRecords = records.filter(
+        (record) =>
+          record.topic === assignment.topicName &&
+          record.partitionIndex === assignment.partitionIndex,
+      );
+      const nextOffset =
+        partitionRecords.length > 0
+          ? partitionRecords[partitionRecords.length - 1]!.offset + 1n
+          : fromOffset;
+
       nextOffsets.push({
         topic: assignment.topicName,
         partitionIndex: assignment.partitionIndex,
-        nextOffset: lastOffset,
+        nextOffset,
       });
     }
+
+    this.metricsService.recordConsumeLatency(Date.now() - started, records.length);
 
     this.logger.info(
       {
@@ -438,5 +505,20 @@ export class ConsumerService {
     }
 
     return result;
+  }
+
+  private mapTopicMessageEvent(event: TopicMessageEvent): ConsumedMessage {
+    return {
+      topic: event.topic,
+      partitionId: event.partitionId,
+      partitionIndex: event.partitionIndex,
+      offset: BigInt(event.offset),
+      messageId: BigInt(event.messageId),
+      key: event.key,
+      payload: event.payload,
+      headers: event.headers,
+      ingestedAt: new Date(event.ingestedAt),
+      eventTimestamp: null,
+    };
   }
 }

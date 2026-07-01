@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { getClient } from '../client/db-client.js';
 import type {
   FetchMessagesInput,
   FetchedMessageRow,
@@ -18,9 +19,6 @@ interface MessageFetchRow {
   event_timestamp: Date | null;
 }
 
-function getClient(pool: pg.Pool, client?: unknown): pg.Pool | pg.PoolClient {
-  return (client as pg.PoolClient | undefined) ?? pool;
-}
 
 export class MessageReadRepository implements MessageReadRepositoryPort {
   constructor(private readonly pool: pg.Pool) {}
@@ -30,11 +28,11 @@ export class MessageReadRepository implements MessageReadRepositoryPort {
     const result = await db.query<MessageFetchRow>(
       `
         SELECT
-          id, topic_id, partition_id, offset, message_key,
+          id, topic_id, partition_id, "offset", message_key,
           payload, headers, content_type, ingested_at, event_timestamp
         FROM messages
-        WHERE partition_id = $1 AND offset >= $2
-        ORDER BY offset ASC
+        WHERE partition_id = $1 AND "offset" >= $2
+        ORDER BY "offset" ASC
         LIMIT $3
       `,
       [input.partitionId, input.fromOffset.toString(), input.maxRecords],
@@ -75,10 +73,10 @@ export class MessageReadRepository implements MessageReadRepositoryPort {
     const result = await db.query<MessageFetchRow>(
       `
         SELECT
-          id, topic_id, partition_id, offset, message_key,
+          id, topic_id, partition_id, "offset", message_key,
           payload, headers, content_type, ingested_at, event_timestamp
         FROM messages
-        WHERE partition_id = $1 AND offset = $2
+        WHERE partition_id = $1 AND "offset" = $2
       `,
       [partitionId, offset.toString()],
     );
